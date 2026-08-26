@@ -1,0 +1,7 @@
+{
+  "name": "TASKIFY — Sistem Manajemen Catatan Tugas Siswa",
+  "description": "Aplikasi web manajemen tugas sekolah modern, responsif, dan profesional untuk siswa dengan integrasi Google Apps Script dan Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

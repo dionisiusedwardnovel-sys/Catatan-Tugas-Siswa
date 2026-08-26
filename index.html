@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TASKIFY — Sistem Manajemen Catatan Tugas Siswa</title>
+  <meta name="description" content="Aplikasi web modern pencatat tugas sekolah untuk siswa dengan integrasi Google Apps Script dan Google Sheets." />
+  
+  <!-- Favicon -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📚</text></svg>" />
+
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Chart.js CDN for Statistics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- Loading Bar Global -->
+  <div id="globalLoadingIndicator" style="display: none; position: fixed; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #4F46E5, #06B6D4); z-index: 200; animation: skeletonLoading 1s infinite;"></div>
+
+  <div class="app-container">
+
+    <!-- =========================================================================
+         SIDEBAR NAVIGATION (DESKTOP)
+         ========================================================================= -->
+    <aside class="sidebar" id="appSidebar">
+      <!-- Brand Logo -->
+      <div class="sidebar-brand">
+        <div class="brand-icon">
+          <i data-lucide="book-open-check"></i>
+        </div>
+        <div class="brand-name">
+          TASKIFY
+          <span class="brand-badge">Siswa</span>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="sidebar-nav">
+        <div class="nav-category">Utama</div>
+        <a class="nav-link active" data-nav="dashboard">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard</span>
+        </a>
+        <a class="nav-link" data-nav="tasks">
+          <i data-lucide="check-square"></i>
+          <span>Daftar Tugas</span>
+          <span class="nav-badge" id="navTasksBadge" style="display: none;">0</span>
+        </a>
+        <a class="nav-link" data-nav="calendar">
+          <i data-lucide="calendar"></i>
+          <span>Kalender</span>
+        </a>
+
+        <div class="nav-category">Analisis & Data</div>
+        <a class="nav-link" data-nav="stats">
+          <i data-lucide="pie-chart"></i>
+          <span>Statistik</span>
+        </a>
+        <a class="nav-link" data-nav="history">
+          <i data-lucide="history"></i>
+          <span>Riwayat Tugas</span>
+        </a>
+      </nav>
+
+      <!-- Sidebar Footer (Status & Settings) -->
+      <div class="sidebar-footer">
+        <div class="api-status-card">
+          <div class="status-indicator">
+            <div class="status-dot" id="apiStatusDot"></div>
+            <span id="apiStatusText" style="font-size: 11px;">Offline (LocalStorage)</span>
+          </div>
+          <button class="btn-icon btn-sm" id="openSettingsBtn" title="Pengaturan API Database">
+            <i data-lucide="settings" style="width: 14px; height: 14px;"></i>
+          </button>
+        </div>
+
+        <button class="btn btn-primary btn-open-add-modal" style="width: 100%;">
+          <i data-lucide="plus"></i> Tambah Tugas
+        </button>
+      </div>
+    </aside>
+
+    <!-- =========================================================================
+         MAIN CONTENT WRAPPER
+         ========================================================================= -->
+    <div class="main-wrapper">
+
+      <!-- Top Header Sticky -->
+      <header class="top-header">
+        <div class="header-left">
+          <button class="menu-toggle-btn" id="menuToggleBtn">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="header-title-box">
+            <h1 id="pageTitle">Dashboard Siswa</h1>
+            <p id="pageDescription">Pantau progres tugas dan deadline belajarmu</p>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <!-- Theme Toggle -->
+          <button class="btn-icon" id="themeToggleBtn" title="Ganti Mode Gelap / Terang">
+            <i data-lucide="moon"></i>
+          </button>
+
+          <!-- Add Task Button (Desktop/Tablet) -->
+          <button class="btn btn-primary btn-open-add-modal header-btn-add">
+            <i data-lucide="plus"></i> Tugas Baru
+          </button>
+        </div>
+      </header>
+
+      <!-- =========================================================================
+           PAGE: DASHBOARD
+           ========================================================================= -->
+      <main class="page-content active" id="view-dashboard">
+
+        <!-- Offline / Connection Banner -->
+        <div class="info-banner" id="offlineBanner">
+          <div class="banner-left">
+            <div class="banner-icon">
+              <i data-lucide="database"></i>
+            </div>
+            <div class="banner-text">
+              <h4>Database Google Sheets Siap Dihubungkan</h4>
+              <p>Saat ini data tersimpan di LocalStorage peramban. Hubungkan Google Apps Script Web App untuk sinkronisasi cloud multi-perangkat.</p>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-primary" onclick="openSettingsModal()">
+            <i data-lucide="link"></i> Hubungkan Google Sheet
+          </button>
+        </div>
+
+        <!-- 6 Stat Cards Grid -->
+        <div class="stats-grid">
+          <div class="stat-card primary">
+            <div class="stat-info">
+              <span class="stat-title">Total Tugas</span>
+              <span class="stat-value" id="dashStatTotal">0</span>
+              <span class="stat-desc">Seluruh catatan tugas</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="files"></i>
+            </div>
+          </div>
+
+          <div class="stat-card warning">
+            <div class="stat-info">
+              <span class="stat-title">Belum Selesai</span>
+              <span class="stat-value" id="dashStatBelum">0</span>
+              <span class="stat-desc">Perlu dikerjakan</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="clock"></i>
+            </div>
+          </div>
+
+          <div class="stat-card success">
+            <div class="stat-info">
+              <span class="stat-title">Tugas Selesai</span>
+              <span class="stat-value" id="dashStatSelesai">0</span>
+              <span class="stat-desc">Telah tuntas</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="check-circle-2"></i>
+            </div>
+          </div>
+
+          <div class="stat-card danger">
+            <div class="stat-info">
+              <span class="stat-title">Terlambat</span>
+              <span class="stat-value" id="dashStatTerlambat">0</span>
+              <span class="stat-desc">Melewati deadline</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="alert-triangle"></i>
+            </div>
+          </div>
+
+          <div class="stat-card info">
+            <div class="stat-info">
+              <span class="stat-title">Deadline Hari Ini</span>
+              <span class="stat-value" id="dashStatHariIni">0</span>
+              <span class="stat-desc">Wajib tuntas hari ini</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="flame"></i>
+            </div>
+          </div>
+
+          <div class="stat-card secondary">
+            <div class="stat-info">
+              <span class="stat-title">Deadline Minggu Ini</span>
+              <span class="stat-value" id="dashStatMingguIni">0</span>
+              <span class="stat-desc">Tenggat 7 hari ke depan</span>
+            </div>
+            <div class="stat-icon-wrapper">
+              <i data-lucide="calendar-days"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Bar Card -->
+        <div class="progress-card">
+          <div class="progress-header">
+            <h3>Tingkat Penyelesaian Tugas</h3>
+            <span id="dashStatRate">0%</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="dashProgressFill"></div>
+          </div>
+        </div>
+
+        <!-- 2 Columns Dashboard Section -->
+        <div class="dashboard-columns">
+          <!-- Prioritas Tinggi -->
+          <div class="section-card">
+            <div class="section-header">
+              <h3><i data-lucide="zap" style="color: var(--danger);"></i> Tugas Prioritas Tinggi</h3>
+              <a data-nav="tasks">Lihat Semua</a>
+            </div>
+            <div class="task-mini-list" id="dashPriorityTasksList">
+              <!-- Mini Task Items Loaded Dynamically -->
+            </div>
+          </div>
+
+          <!-- Deadline Terdekat -->
+          <div class="section-card">
+            <div class="section-header">
+              <h3><i data-lucide="hourglass" style="color: var(--primary);"></i> Deadline Terdekat</h3>
+              <a data-nav="tasks">Buka Tugas</a>
+            </div>
+            <div class="task-mini-list" id="dashUpcomingTasksList">
+              <!-- Mini Task Items Loaded Dynamically -->
+            </div>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- =========================================================================
+           PAGE: DAFTAR TUGAS (TASK MANAGEMENT)
+           ========================================================================= -->
+      <main class="page-content" id="view-tasks">
+
+        <!-- Toolbar: Search, Filters & View Toggle -->
+        <div class="toolbar-card">
+          <div class="toolbar-top">
+            <div class="search-input-group">
+              <i data-lucide="search"></i>
+              <input type="text" id="taskSearchInput" class="search-input" placeholder="Cari judul tugas, mapel, atau guru..." />
+            </div>
+
+            <div class="view-mode-toggle">
+              <button class="view-btn active" id="viewCardBtn" title="Tampilan Kartu">
+                <i data-lucide="layout-grid" style="width: 16px; height: 16px;"></i> Kartu
+              </button>
+              <button class="view-btn" id="viewTableBtn" title="Tampilan Tabel">
+                <i data-lucide="list" style="width: 16px; height: 16px;"></i> Tabel
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-filters">
+            <!-- Filter Status -->
+            <select id="taskStatusFilter" class="filter-select">
+              <option value="all">Semua Status</option>
+              <option value="Belum Dikerjakan">Belum Dikerjakan</option>
+              <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
+              <option value="Selesai">Selesai</option>
+              <option value="terlambat">🔴 Terlambat</option>
+            </select>
+
+            <!-- Filter Mata Pelajaran -->
+            <select id="taskSubjectFilter" class="filter-select">
+              <option value="all">Semua Mata Pelajaran</option>
+            </select>
+
+            <!-- Filter Prioritas -->
+            <select id="taskPriorityFilter" class="filter-select">
+              <option value="all">Semua Prioritas</option>
+              <option value="Tinggi">Tinggi</option>
+              <option value="Sedang">Sedang</option>
+              <option value="Rendah">Rendah</option>
+            </select>
+
+            <!-- Sort By -->
+            <select id="taskSortSelect" class="filter-select">
+              <option value="deadline-asc">Deadline: Terdekat</option>
+              <option value="deadline-desc">Deadline: Terlama</option>
+              <option value="created-desc">Tanggal Dibuat (Terbaru)</option>
+              <option value="priority-desc">Prioritas (Tinggi ke Rendah)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tasks Dynamic Container (Cards or Table) -->
+        <div id="tasksContainer"></div>
+
+      </main>
+
+      <!-- =========================================================================
+           PAGE: KALENDER TUGAS
+           ========================================================================= -->
+      <main class="page-content" id="view-calendar">
+        <div class="calendar-layout">
+          
+          <!-- Main Monthly Calendar Grid -->
+          <div class="calendar-card">
+            <div class="calendar-nav-header">
+              <h3 id="calendarMonthTitle">Agustus 2026</h3>
+              <div style="display: flex; gap: 8px;">
+                <button class="btn btn-sm btn-secondary" id="todayMonthBtn">Hari Ini</button>
+                <button class="btn-icon btn-sm" id="prevMonthBtn" title="Bulan Sebelumnya">
+                  <i data-lucide="chevron-left"></i>
+                </button>
+                <button class="btn-icon btn-sm" id="nextMonthBtn" title="Bulan Berikutnya">
+                  <i data-lucide="chevron-right"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="calendar-grid" id="calendarGrid"></div>
+          </div>
+
+          <!-- Calendar Sidebar: Selected Date Tasks -->
+          <div class="calendar-sidebar-card">
+            <div class="section-header" style="margin-bottom: 0;">
+              <h3><i data-lucide="calendar-check" style="color: var(--primary);"></i> Tugas Tanggal</h3>
+            </div>
+            <p style="font-size: 13px; font-weight: 700; color: var(--primary);" id="calendarSelectedDateText">-</p>
+            
+            <div class="task-mini-list" id="calendarSelectedTasksList">
+              <!-- Selected Date Tasks -->
+            </div>
+          </div>
+
+        </div>
+      </main>
+
+      <!-- =========================================================================
+           PAGE: STATISTIK & ANALISIS
+           ========================================================================= -->
+      <main class="page-content" id="view-stats">
+        
+        <div class="charts-grid">
+          <!-- Bar Chart Mata Pelajaran -->
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <h3>Distribusi Tugas per Mata Pelajaran</h3>
+              <p>Jumlah tugas yang diberikan berdasarkan mapel</p>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="chartSubjectBar"></canvas>
+            </div>
+          </div>
+
+          <!-- Doughnut Chart Status -->
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <h3>Status Penyelesaian Tugas</h3>
+              <p>Perbandingan tugas selesai, dalam proses, dan terlambat</p>
+            </div>
+            <div class="chart-wrapper">
+              <canvas id="chartStatusDoughnut"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Productivity Insights -->
+        <div class="stats-grid">
+          <div class="stat-card success">
+            <div class="stat-info">
+              <span class="stat-title">Completion Rate</span>
+              <span class="stat-value" id="statsInsightRate">0%</span>
+              <span class="stat-desc">Efektivitas penyelesaian</span>
+            </div>
+            <div class="stat-icon-wrapper"><i data-lucide="award"></i></div>
+          </div>
+
+          <div class="stat-card primary">
+            <div class="stat-info">
+              <span class="stat-title">Mapel Paling Banyak Tugas</span>
+              <span class="stat-value" id="statsInsightTopSubject" style="font-size: 18px;">-</span>
+              <span class="stat-desc">Fokus belajar utama</span>
+            </div>
+            <div class="stat-icon-wrapper"><i data-lucide="book-marked"></i></div>
+          </div>
+
+          <div class="stat-card danger">
+            <div class="stat-info">
+              <span class="stat-title">Total Tugas Terlambat</span>
+              <span class="stat-value" id="statsInsightOverdue">0</span>
+              <span class="stat-desc">Perlu segera diserahkan</span>
+            </div>
+            <div class="stat-icon-wrapper"><i data-lucide="alert-octagon"></i></div>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- =========================================================================
+           PAGE: RIWAYAT & ARSIP
+           ========================================================================= -->
+      <main class="page-content" id="view-history">
+        
+        <div class="toolbar-card" style="margin-bottom: 20px;">
+          <div class="toolbar-top">
+            <div>
+              <h3 style="font-size: 15px; font-weight: 700;">Riwayat Tugas Selesai & Cadangan</h3>
+              <p style="font-size: 12px; color: var(--text-muted);">Ekspor data tugas ke format CSV / JSON untuk arsip mandiri.</p>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn btn-sm btn-secondary" id="exportCsvBtn">
+                <i data-lucide="file-spreadsheet"></i> Ekspor CSV
+              </button>
+              <button class="btn btn-sm btn-secondary" id="exportJsonBtn">
+                <i data-lucide="download"></i> Cadangkan JSON
+              </button>
+              <label class="btn btn-sm btn-outline-primary" style="margin: 0; cursor: pointer;">
+                <i data-lucide="upload"></i> Pulihkan JSON
+                <input type="file" id="importJsonInput" accept=".json" style="display: none;" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="historyContainer"></div>
+
+      </main>
+
+    </div>
+
+    <!-- =========================================================================
+         FLOATING ACTION BUTTON (MOBILE)
+         ========================================================================= -->
+    <button class="fab-add btn-open-add-modal" title="Tambah Tugas">
+      <i data-lucide="plus"></i>
+    </button>
+
+    <!-- =========================================================================
+         BOTTOM NAVIGATION (MOBILE)
+         ========================================================================= -->
+    <nav class="bottom-nav">
+      <div class="bottom-nav-inner">
+        <a class="bottom-nav-item active" data-nav="dashboard">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard</span>
+        </a>
+        <a class="bottom-nav-item" data-nav="tasks">
+          <i data-lucide="check-square"></i>
+          <span>Tugas</span>
+        </a>
+        <a class="bottom-nav-item" data-nav="calendar">
+          <i data-lucide="calendar"></i>
+          <span>Kalender</span>
+        </a>
+        <a class="bottom-nav-item" data-nav="stats">
+          <i data-lucide="pie-chart"></i>
+          <span>Statistik</span>
+        </a>
+        <a class="bottom-nav-item" data-nav="history">
+          <i data-lucide="history"></i>
+          <span>Riwayat</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- =========================================================================
+       MODAL: FORM TAMBAH / EDIT TUGAS
+       ========================================================================= -->
+  <div class="modal-overlay" id="taskModal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 id="taskModalTitle"><i data-lucide="plus-circle"></i> Tambah Tugas Baru</h3>
+        <button class="btn-icon btn-sm btn-close-modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <form id="taskForm">
+        <div class="modal-body">
+          
+          <!-- Judul Tugas -->
+          <div class="form-group">
+            <label class="form-label" for="taskJudulInput">Judul Tugas <span class="required">*</span></label>
+            <input type="text" id="taskJudulInput" class="form-control" placeholder="Contoh: Latihan Soal Bab 3" required />
+          </div>
+
+          <!-- Mata Pelajaran & Guru -->
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="taskMataPelajaranInput">Mata Pelajaran <span class="required">*</span></label>
+              <select id="taskMataPelajaranInput" class="form-control" required></select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="taskGuruInput">Guru Pengampu</label>
+              <input type="text" id="taskGuruInput" class="form-control" placeholder="Bpk/Ibu Guru" />
+            </div>
+          </div>
+
+          <!-- Tanggal Diberikan & Deadline -->
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="taskTanggalDiberikanInput">Tanggal Diberikan</label>
+              <input type="date" id="taskTanggalDiberikanInput" class="form-control" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="taskDeadlineInput">Tenggat Waktu (Deadline) <span class="required">*</span></label>
+              <input type="date" id="taskDeadlineInput" class="form-control" required />
+            </div>
+          </div>
+
+          <!-- Prioritas & Status -->
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="taskPrioritasInput">Tingkat Prioritas</label>
+              <select id="taskPrioritasInput" class="form-control">
+                <option value="Tinggi">🔴 Tinggi</option>
+                <option value="Sedang" selected>🟡 Sedang</option>
+                <option value="Rendah">🟢 Rendah</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="taskStatusInput">Status Pengerjaan</label>
+              <select id="taskStatusInput" class="form-control">
+                <option value="Belum Dikerjakan" selected>Belum Dikerjakan</option>
+                <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
+                <option value="Selesai">Selesai</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Deskripsi -->
+          <div class="form-group">
+            <label class="form-label" for="taskDeskripsiInput">Deskripsi & Instruksi</label>
+            <textarea id="taskDeskripsiInput" class="form-control" placeholder="Petunjuk pengerjaan tugas, nomor soal, instruksi khusus..."></textarea>
+          </div>
+
+          <!-- Catatan Tambahan -->
+          <div class="form-group">
+            <label class="form-label" for="taskCatatanInput">Catatan / Link Lampiran</label>
+            <input type="text" id="taskCatatanInput" class="form-control" placeholder="Link Google Drive, format dokumen, kelompok..." />
+          </div>
+
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-close-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">
+            <i data-lucide="save"></i> Simpan Tugas
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: DETAIL TUGAS
+       ========================================================================= -->
+  <div class="modal-overlay" id="taskDetailsModal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 id="detailModalTitle">Detail Tugas</h3>
+        <button class="btn-icon btn-sm btn-close-modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span class="tag-subject" id="detailModalSubject">Matematika</span>
+          <span class="badge" id="detailModalUrgency">Tenggat</span>
+        </div>
+
+        <div>
+          <label class="form-label" style="color: var(--text-muted);">Deskripsi</label>
+          <p id="detailModalDesc" style="font-size: 14px; margin-top: 4px; line-height: 1.6;"></p>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: var(--bg-app); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+          <div>
+            <span style="font-size: 11px; color: var(--text-muted);">Guru Pengampu</span>
+            <p style="font-weight: 600; font-size: 13px;" id="detailModalTeacher">-</p>
+          </div>
+          <div>
+            <span style="font-size: 11px; color: var(--text-muted);">Prioritas</span>
+            <p style="font-weight: 600; font-size: 13px;" id="detailModalPriority">Sedang</p>
+          </div>
+          <div>
+            <span style="font-size: 11px; color: var(--text-muted);">Tanggal Diberikan</span>
+            <p style="font-weight: 600; font-size: 13px;" id="detailModalGivenDate">-</p>
+          </div>
+          <div>
+            <span style="font-size: 11px; color: var(--text-muted);">Tenggat Waktu</span>
+            <p style="font-weight: 600; font-size: 13px;" id="detailModalDeadline">-</p>
+          </div>
+        </div>
+
+        <div>
+          <span style="font-size: 11px; color: var(--text-muted);">Catatan Tambahan</span>
+          <p style="font-size: 13px; font-weight: 500;" id="detailModalNotes">-</p>
+        </div>
+
+        <div style="font-size: 11px; color: var(--text-subtle);">
+          Kode ID: <span id="detailModalId"></span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-close-modal">Tutup</button>
+        <button type="button" class="btn btn-outline-primary" id="detailModalEditBtn">
+          <i data-lucide="edit-3"></i> Edit
+        </button>
+        <button type="button" class="btn btn-success" id="detailModalCompleteBtn">
+          <i data-lucide="check"></i> Selesai
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: KONFIRMASI HAPUS TUGAS
+       ========================================================================= -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="modal-container" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 style="color: var(--danger);"><i data-lucide="trash-2"></i> Hapus Tugas</h3>
+        <button class="btn-icon btn-sm btn-close-modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body" style="text-align: center; padding: 24px;">
+        <div style="width: 50px; height: 50px; border-radius: 50%; background: var(--danger-light); color: var(--danger); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 24px;">
+          <i data-lucide="alert-triangle"></i>
+        </div>
+        <h4>Apakah Anda yakin ingin menghapus?</h4>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 8px;" id="deleteTaskTitle">Tugas ini akan dihapus secara permanen.</p>
+      </div>
+
+      <div class="modal-footer" style="justify-content: center;">
+        <button type="button" class="btn btn-secondary btn-close-modal">Batal</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">
+          <i data-lucide="trash-2"></i> Ya, Hapus
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: PENGATURAN API GOOGLE APPS SCRIPT
+       ========================================================================= -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-container" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3><i data-lucide="database"></i> Integrasi Google Spreadsheet</h3>
+        <button class="btn-icon btn-sm btn-close-modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <form id="settingsForm">
+        <div class="modal-body">
+          <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+            TASKIFY menggunakan <strong>Google Sheets</strong> sebagai database cloud gratis dan <strong>Google Apps Script</strong> sebagai backend Web API.
+          </p>
+
+          <div class="form-group">
+            <label class="form-label" for="apiUrlInput">Web App URL Google Apps Script</label>
+            <input type="url" id="apiUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/.../exec" />
+            <span class="form-help">Dapatkan URL ini saat Anda memilih <em>Deploy > New deployment > Web app</em> di Google Apps Script editor.</span>
+          </div>
+
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-sm btn-secondary" id="testApiBtn">
+              <i data-lucide="activity"></i> Uji Koneksi
+            </button>
+          </div>
+
+          <div style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; font-size: 12px; color: var(--text-muted);">
+            <strong>📌 Catatan Hak Akses Apps Script:</strong>
+            <ul style="margin: 6px 0 0 18px;">
+              <li>Execute as: <strong>Me (email Anda)</strong></li>
+              <li>Who has access: <strong>Anyone</strong> (agar frontend Vercel dapat memanggil API)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-close-modal">Tutup</button>
+          <button type="submit" class="btn btn-primary">
+            <i data-lucide="save"></i> Simpan Konfigurasi
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       TOAST NOTIFICATIONS CONTAINER
+       ========================================================================= -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Vanilla Application Script -->
+  <script src="script.js"></script>
+
+</body>
+</html>
